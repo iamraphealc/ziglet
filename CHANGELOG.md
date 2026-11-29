@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-11-30
+
+### Added
+
+- **Interactive Styled Select Menus (`utils.interactive`)**:
+  - Added `SelectMenu` and `select(io, items, config)` for single-option selection using **Up/Down** arrow keys, **j/k**, **Enter** to submit, and **Esc / Ctrl+C** to cancel (`error.Cancelled`).
+  - Added `MultiSelectMenu` and `multiSelect(allocator, io, items, config)` with **Space** to toggle options and **Enter** to confirm.
+  - Added `SelectConfig` with customizable pointer/checkbox glyphs, ANSI styles (`prompt_styles`, `active_styles`, `inactive_styles`, `checked_styles`, `hint_styles`), `wrap_around`, and `no_color` mode.
+  - Added cross-platform raw terminal handling (Win32 `ReadConsoleInputW` / `SetConsoleMode` on Windows, `termios` on POSIX) with automatic terminal and cursor restoration.
+- **Example & Build Step**: Added `examples/interactive.zig` and a `zig build run_interactive` step in `build.zig`, plus documentation in `README.md`.
+- **Tests**: Added unit tests covering ANSI key parsing, `SelectMenu` navigation/rendering, and `MultiSelectMenu` toggling/selection (32/32 tests passing).
+
 ## [0.12.0] - 2026-11-29
 
 ### Added

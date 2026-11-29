@@ -296,12 +296,39 @@ repo-cli r ci -vd -m="Initial commit" --stage=prod src/main.zig
 repo-cli r ci -m "Add files" -- --weird-filename.txt
 ```
 
+### Interactive Styled Select Menu (Up/Down Arrow Keys)
+
+Ziglet includes cross-platform (Windows & POSIX) interactive single-select and multi-select menus under `ziglet.utils.interactive`, supporting **Up/Down** arrows, **j/k**, **Space** (multi-select), **Enter** to confirm, and **Esc / Ctrl+C** to cancel:
+
+```zig
+const ziglet = @import("ziglet");
+const interactive = ziglet.utils.interactive;
+
+// Single-select menu
+const modes = &[_][]const u8{ "Debug", "ReleaseSafe", "ReleaseFast" };
+const selected = try interactive.select(init.io, modes, .{
+    .prompt = "Select a build mode:",
+    .pointer = "❯",
+    .active_styles = &.{ .bold, .cyan },
+});
+
+// Multi-select menu (Space to toggle, Enter to confirm)
+const features = &[_][]const u8{ "Logging", "Metrics", "Tracing" };
+const indices = try interactive.multiSelect(allocator, init.io, features, .{
+    .prompt = "Enable features:",
+    .selected_prefix = "●",
+    .unselected_prefix = "○",
+});
+defer allocator.free(indices);
+```
+
 ## 📖 Examples
 
 For runnable examples, see the [examples/](examples/) directory:
 
 - [`examples/plain.zig`](examples/plain.zig) - Comprehensive example with multiple commands, global options, and different option types
-- [`examples/factory.zig`](examples/factory.zig) - Demonstrates the fluent factory pattern for building commands
+- [`examples/factory.zig`](examples/factory.zig) - Demonstrates the fluent factory pattern, aliases, and subcommands
+- [`examples/interactive.zig`](examples/interactive.zig) - Interactive styled single-select and multi-select menus (`zig build run_interactive`)
 
 ## 🤝 Contributing
 

@@ -24,6 +24,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const interactive_example_mod = b.addModule("interactive_example", .{
+        .root_source_file = b.path("examples/interactive.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
     // Add factory example
     const factory_example = b.addExecutable(.{
         .name = "factory",
@@ -36,11 +42,20 @@ pub fn build(b: *std.Build) void {
         .root_module = plain_example_mod,
     });
 
+    // Add interactive menu example
+    const interactive_example = b.addExecutable(.{
+        .name = "interactive",
+        .root_module = interactive_example_mod,
+    });
+
     factory_example.root_module.addImport("ziglet", root);
     b.installArtifact(factory_example);
 
     plain_example.root_module.addImport("ziglet", root);
     b.installArtifact(plain_example);
+
+    interactive_example.root_module.addImport("ziglet", root);
+    b.installArtifact(interactive_example);
 
     const lib = b.addLibrary(.{
         .root_module = root,
@@ -56,15 +71,19 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run library tests");
     test_step.dependOn(&run_tests.step);
 
-    // Add run step for factory and plain module
+    // Add run step for factory, plain, and interactive modules
     const run_cmd = b.addRunArtifact(factory_example);
     const run_plain_cmd = b.addRunArtifact(plain_example);
+    const run_interactive_cmd = b.addRunArtifact(interactive_example);
     if (b.args) |args| {
         run_cmd.addArgs(args);
         run_plain_cmd.addArgs(args);
+        run_interactive_cmd.addArgs(args);
     }
     const run_step = b.step("run_factory", "Run the factory example");
     const run_plain_step = b.step("run_plain", "Run the plain example");
+    const run_interactive_step = b.step("run_interactive", "Run the interactive menu example");
     run_step.dependOn(&run_cmd.step);
     run_plain_step.dependOn(&run_plain_cmd.step);
+    run_interactive_step.dependOn(&run_interactive_cmd.step);
 }
