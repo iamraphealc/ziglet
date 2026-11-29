@@ -11,17 +11,17 @@ pub fn main(init: std.process.Init) !void {
     var cli = CLIBuilder.init(allocator, init, "my-cli", "0.1.0", "Factory builder example");
     defer cli.deinit();
 
-    cli.setGlobalOptions();
+    try cli.setGlobalOptions();
 
     // Global option
-    _ = cli.option(.{
+    try cli.option(.{
         .alias = "l",
         .name = "list",
         .description = "List lib directories",
         .type = .string,
     });
 
-    const greet_cmd = cli.command("greet", "Greet someone").option(.{
+    try cli.command("greet", "Greet someone").option(.{
         .alias = "n",
         .name = "name",
         .required = true,
@@ -29,7 +29,7 @@ pub fn main(init: std.process.Init) !void {
         .description = "Name to greet",
     }).action(greet).finalize();
 
-    const calc_cmd = cli.command("calc", "Calculate sum of two numbers").option(.{
+    try cli.command("calc", "Calculate sum of two numbers").option(.{
         .alias = "a",
         .name = "a",
         .required = true,
@@ -44,10 +44,35 @@ pub fn main(init: std.process.Init) !void {
     }).action(calc).finalize();
 
     // Command without options
-    _ = cli.command("status", "Show status").action(status).finalize();
+    try cli.command("status", "Show status").action(status).finalize();
 
-    // Only commands with options need to be passed to parse
-    try cli.parse(args, &.{ greet_cmd, calc_cmd });
+    // Command with alias, parent option, and nested subcommand
+    const commit_sub = ziglet.CLICommand{
+        .name = "commit",
+        .description = "Record changes",
+        .aliases = &.{"ci"},
+        .options = &.{.{
+            .name = "message",
+            .alias = "m",
+            .type = .string,
+            .required = true,
+            .description = "Commit message",
+        }},
+        .action = commit,
+    };
+
+    try cli.command("repo", "Repository operations")
+        .alias("r")
+        .option(.{
+            .alias = "d",
+            .name = "dry-run",
+            .type = .bool,
+            .description = "Simulate without writing",
+        })
+        .subcommand(commit_sub)
+        .finalize();
+
+    try cli.parse(args);
 }
 
 fn greet(ctx: CommandContext) !void {
@@ -75,4 +100,13 @@ fn calc(ctx: CommandContext) !void {
 fn status(ctx: CommandContext) !void {
     _ = ctx;
     std.debug.print("System status: All good!\n", .{});
+}
+
+fn commit(ctx: CommandContext) !void {
+    const msg = ctx.options.get("message").?.string;
+    const dry_run = if (ctx.options.get("dry-run")) |d| d.bool else false;
+    std.debug.print("Committing '{s}' (dry_run={})\n", .{ msg, dry_run });
+    for (ctx.args) |file| {
+        std.debug.print("  file: {s}\n", .{file});
+    }
 }

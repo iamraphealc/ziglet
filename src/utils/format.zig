@@ -10,19 +10,25 @@ const std = @import("std");
 ///
 /// Caller must free the returned string.
 pub fn formatBytes(allocator: std.mem.Allocator, bytes: usize) ![]const u8 {
-    var buffer: [500]u8 = undefined;
+    const kb_div: f64 = 1024.0;
+    const mb_div: f64 = 1024.0 * 1024.0;
+    const gb_div: f64 = 1024.0 * 1024.0 * 1024.0;
+    const tb_div: f64 = 1024.0 * 1024.0 * 1024.0 * 1024.0;
 
     if (bytes < 1024) {
-        return try allocator.dupe(u8, try std.fmt.bufPrint(buffer[0..], "{} B", .{bytes}));
+        return try std.fmt.allocPrint(allocator, "{d} B", .{bytes});
     } else if (bytes < 1024 * 1024) {
-        const kb: f64 = @floatFromInt(bytes);
-        return try allocator.dupe(u8, try std.fmt.bufPrint(buffer[0..], "{d:.2} KB", .{kb / 1024}));
+        const val: f64 = @floatFromInt(bytes);
+        return try std.fmt.allocPrint(allocator, "{d:.2} KB", .{val / kb_div});
     } else if (bytes < 1024 * 1024 * 1024) {
-        const mb: f64 = @floatFromInt(bytes);
-        return try allocator.dupe(u8, try std.fmt.bufPrint(buffer[0..], "{d:.2} MB", .{mb / (1024 * 1024)}));
+        const val: f64 = @floatFromInt(bytes);
+        return try std.fmt.allocPrint(allocator, "{d:.2} MB", .{val / mb_div});
+    } else if (@as(f64, @floatFromInt(bytes)) < tb_div) {
+        const val: f64 = @floatFromInt(bytes);
+        return try std.fmt.allocPrint(allocator, "{d:.2} GB", .{val / gb_div});
     } else {
-        const gb: f64 = @floatFromInt(bytes);
-        return try allocator.dupe(u8, try std.fmt.bufPrint(buffer[0..], "{d:.2} GB", .{gb / (1024 * 1024 * 1024)}));
+        const val: f64 = @floatFromInt(bytes);
+        return try std.fmt.allocPrint(allocator, "{d:.2} TB", .{val / tb_div});
     }
 }
 
@@ -90,4 +96,16 @@ test "format bytes" {
     try std.testing.expectEqualStrings("1.84 KB", result_1887);
     try std.testing.expectEqualStrings("1.03 MB", result_mb);
     try std.testing.expectEqualStrings("1.03 GB", result_gb);
+
+    const result_tb = try formatBytes(allocator, 2 * 1024 * 1024 * 1024 * 1024);
+    defer allocator.free(result_tb);
+    try std.testing.expectEqualStrings("2.00 TB", result_tb);
+}
+
+test "convertNanosecondsToTime" {
+    const t = convertNanosecondsToTime(3_600_000_000_000);
+    try std.testing.expectEqual(@as(f64, 3_600_000.0), t.milliseconds);
+    try std.testing.expectEqual(@as(f64, 3_600.0), t.seconds);
+    try std.testing.expectEqual(@as(f64, 60.0), t.minutes);
+    try std.testing.expectEqual(@as(f64, 1.0), t.hours);
 }

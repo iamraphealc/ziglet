@@ -46,7 +46,7 @@ pub fn main(init: std.process.Init) !void {
     defer cli.deinit();
 
     // Add a command with options
-    cli.addCommand(.{
+    try cli.addCommand(.{
         .name = "greet",
         .description = "Greet someone",
         .action = greet,
@@ -59,7 +59,7 @@ pub fn main(init: std.process.Init) !void {
         }}),
     });
 
-    try cli.parse(args, null);
+    try cli.parse(args);
 }
 
 fn greet(ctx: CommandContext) !void {
@@ -82,10 +82,10 @@ var cli = CLIBuilder.init(allocator, init, "example-cli", "1.0.0", "A CLI with g
 defer cli.deinit();
 
 // Enable global options (adds --help and --version automatically)
-cli.setGlobalOptions();
+try cli.setGlobalOptions();
 
 // Add a global option
-cli.option(.{
+try cli.option(.{
     .alias = "v",
     .name = "verbose",
     .type = .bool,
@@ -93,7 +93,7 @@ cli.option(.{
 });
 
 // Add commands that can access global options
-cli.addCommand(.{
+try cli.addCommand(.{
     .name = "greet",
     .description = "Greet someone",
     .action = greet,
@@ -106,7 +106,7 @@ cli.addCommand(.{
     }}),
 });
 
-try cli.parse(args, null);
+try cli.parse(args);
 
 // In your action function, access both global and command options
 fn greet(ctx: CommandContext) !void {
@@ -133,10 +133,10 @@ For a more fluent and readable way to build commands:
 var cli = CLIBuilder.init(allocator, init,"my-cli", "0.1.0", "Factory builder example");
 defer cli.deinit();
 
-cli.setGlobalOptions();
+try cli.setGlobalOptions();
 
 // Global option
-_ = cli.option(.{
+try cli.option(.{
     .alias = "v",
     .name = "verbose",
     .type = .bool,
@@ -144,7 +144,8 @@ _ = cli.option(.{
 });
 
 // Build commands using fluent API
-const greet_cmd = cli.command("greet", "Greet someone")
+try cli.command("greet", "Greet someone")
+    .alias("g")
     .option(.{
         .alias = "n",
         .name = "name",
@@ -155,7 +156,7 @@ const greet_cmd = cli.command("greet", "Greet someone")
     .action(greet)
     .finalize();
 
-const calc_cmd = cli.command("calc", "Calculate sum of two numbers")
+try cli.command("calc", "Calculate sum of two numbers")
     .option(.{
         .alias = "a",
         .name = "a",
@@ -174,12 +175,11 @@ const calc_cmd = cli.command("calc", "Calculate sum of two numbers")
     .finalize();
 
 // Command without options
-_ = cli.command("status", "Show status")
+try cli.command("status", "Show status")
     .action(status)
     .finalize();
 
-// Parse with factory commands
-try cli.parse(args, &.{ greet_cmd, calc_cmd });
+try cli.parse(args);
 
 fn greet(ctx: CommandContext) !void {
     const name = ctx.options.get("name");
@@ -204,6 +204,96 @@ fn status(ctx: CommandContext) !void {
     _ = ctx;
     std.debug.print("System status: All good!\n", .{});
 }
+```
+
+### Subcommands, Aliases & Option Choices
+
+Commands can define aliases, nested subcommands, and restricted option choices. Parent command options are automatically merged with subcommand options:
+
+```zig
+const std = @import("std");
+const ziglet = @import("ziglet");
+const CommandContext = ziglet.CommandContext;
+const CLICommand = ziglet.CLICommand;
+const CLIBuilder = ziglet.CLIBuilder;
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena;
+    const allocator = init.gpa;
+    const args = try init.minimal.args.toSlice(arena.allocator());
+
+    var cli = CLIBuilder.init(allocator, init, "repo-cli", "0.12.0", "Repository helper CLI");
+    defer cli.deinit();
+
+    try cli.setGlobalOptions();
+    try cli.option(.{
+        .alias = "v",
+        .name = "verbose",
+        .type = .bool,
+        .description = "Enable verbose logging",
+    });
+
+    const commit_sub = CLICommand{
+        .name = "commit",
+        .description = "Record changes to the repository",
+        .aliases = &.{"ci"},
+        .options = &.{
+            .{
+                .name = "message",
+                .alias = "m",
+                .type = .string,
+                .required = true,
+                .description = "Commit message",
+            },
+            .{
+                .name = "stage",
+                .type = .string,
+                .choices = &.{ "dev", "prod" },
+                .default = .{ .string = "dev" },
+                .description = "Target stage",
+            },
+        },
+        .action = commitAction,
+    };
+
+    try cli.command("repo", "Repository operations")
+        .alias("r")
+        .option(.{
+            .alias = "d",
+            .name = "dry-run",
+            .type = .bool,
+            .description = "Simulate without writing",
+        })
+        .subcommand(commit_sub)
+        .finalize();
+
+    try cli.parse(args);
+}
+
+fn commitAction(ctx: CommandContext) !void {
+    const msg = ctx.options.get("message").?.string;
+    const stage = ctx.options.get("stage").?.string;
+    const dry_run = if (ctx.options.get("dry-run")) |d| d.bool else false;
+    const verbose = if (ctx.options.get("verbose")) |v| v.bool else false;
+
+    std.debug.print("Committing '{s}' (stage={s}, dry_run={}, verbose={})\n", .{ msg, stage, dry_run, verbose });
+    for (ctx.args) |file| {
+        std.debug.print("  file: {s}\n", .{file});
+    }
+}
+```
+
+Supported invocation styles:
+
+```bash
+# Full command & subcommand names
+repo-cli repo commit --message "Initial commit" --stage prod src/main.zig
+
+# Command & subcommand aliases, combined short flags (-vd), and inline =value syntax
+repo-cli r ci -vd -m="Initial commit" --stage=prod src/main.zig
+
+# End-of-options separator (`--`) for flag-like positional arguments
+repo-cli r ci -m "Add files" -- --weird-filename.txt
 ```
 
 ## 📖 Examples

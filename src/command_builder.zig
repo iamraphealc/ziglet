@@ -1,8 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const Parser = @import("parser.zig");
 const types = @import("types.zig");
-const CommandBuilder = types.CommandBuilder;
 const CLICommand = types.CLICommand;
 const CLIBuilder = @import("cli_builder.zig");
 const CLIOption = types.CLIOption;
@@ -13,8 +11,11 @@ cmd: CLICommand,
 parent: *CLIBuilder,
 allocator: Allocator,
 options: std.ArrayList(CLIOption),
+aliases_list: std.ArrayList([]const u8),
+subcommands_list: std.ArrayList(CLICommand),
+err: ?Allocator.Error = null,
 
-fn default(args: types.CommandContext) anyerror!void {
+fn defaultAction(args: types.CommandContext) anyerror!void {
     _ = args;
 }
 
@@ -22,57 +23,102 @@ pub fn init(allocator: Allocator, parent: *CLIBuilder, name: []const u8, descrip
     return Self{
         .parent = parent,
         .options = .empty,
+        .aliases_list = .empty,
+        .subcommands_list = .empty,
         .cmd = .{
             .name = name,
             .description = description,
-            .action = default,
+            .action = defaultAction,
         },
         .allocator = allocator,
+        .err = null,
     };
 }
 
 pub fn deinit(self: *Self) void {
-    if (self.cmd.options) |options| {
-        self.allocator.free(options);
-    }
+    self.options.deinit(self.allocator);
+    self.aliases_list.deinit(self.allocator);
+    self.subcommands_list.deinit(self.allocator);
 }
 
-pub fn option(self: *const Self, config: CLIOption) *Self {
-    var cast_self: *Self = @constCast(self);
-
-    if (cast_self.cmd.options == null) {
-        cast_self.cmd.options = &.{};
+pub fn alias(self: Self, name: []const u8) Self {
+    var next = self;
+    if (next.err == null) {
+        next.aliases_list.append(next.allocator, name) catch |e| {
+            next.err = e;
+        };
     }
+    return next;
+}
 
-    const previous_opts = cast_self.cmd.options;
-
-    for (previous_opts.?) |value| {
-        cast_self.options.append(cast_self.allocator, value) catch unreachable;
+pub fn subcommand(self: Self, sub: CLICommand) Self {
+    var next = self;
+    if (next.err == null) {
+        next.subcommands_list.append(next.allocator, sub) catch |e| {
+            next.err = e;
+        };
     }
+    return next;
+}
 
-    cast_self.options.append(cast_self.allocator, config) catch unreachable;
-
-    return @constCast(self);
+pub fn option(self: Self, config: CLIOption) Self {
+    var next = self;
+    if (next.err == null) {
+        next.options.append(next.allocator, config) catch |e| {
+            next.err = e;
+        };
+    }
+    return next;
 }
 
 pub fn action(
-    self: *const Self,
+    self: Self,
     handler: *const fn (types.CommandContext) anyerror!void,
-) *Self {
-    var cast_self: *Self = @constCast(self);
-    cast_self.cmd.action = handler;
-    cast_self.cmd.options = cast_self.options.toOwnedSlice(cast_self.allocator) catch unreachable;
-
-    return @constCast(self);
+) Self {
+    var next = self;
+    next.cmd.action = handler;
+    return next;
 }
 
-pub fn showHelp(self: *Self) void {
-    self.parent.addCommand(self.cmd);
+pub fn showHelp(self: Self) !void {
+    try self.finalize();
     self.parent.showHelp();
 }
 
-pub fn finalize(self: *Self) *Self {
-    self.parent.addCommand(self.cmd);
+pub fn finalize(self: Self) !void {
+    var mutable = self;
+    errdefer mutable.options.deinit(mutable.allocator);
+    errdefer mutable.aliases_list.deinit(mutable.allocator);
+    errdefer mutable.subcommands_list.deinit(mutable.allocator);
 
-    return self;
+    if (mutable.err) |e| return e;
+
+    if (mutable.options.items.len > 0) {
+        const owned = try mutable.options.toOwnedSlice(mutable.allocator);
+        errdefer mutable.allocator.free(owned);
+        try mutable.parent.trackOwnedOptions(owned);
+        mutable.cmd.options = owned;
+    } else {
+        mutable.options.deinit(mutable.allocator);
+    }
+
+    if (mutable.aliases_list.items.len > 0) {
+        const owned = try mutable.aliases_list.toOwnedSlice(mutable.allocator);
+        errdefer mutable.allocator.free(owned);
+        try mutable.parent.trackOwnedAliases(owned);
+        mutable.cmd.aliases = owned;
+    } else {
+        mutable.aliases_list.deinit(mutable.allocator);
+    }
+
+    if (mutable.subcommands_list.items.len > 0) {
+        const owned = try mutable.subcommands_list.toOwnedSlice(mutable.allocator);
+        errdefer mutable.allocator.free(owned);
+        try mutable.parent.trackOwnedSubcommands(owned);
+        mutable.cmd.subcommands = owned;
+    } else {
+        mutable.subcommands_list.deinit(mutable.allocator);
+    }
+
+    try mutable.parent.addCommand(mutable.cmd);
 }

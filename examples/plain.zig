@@ -13,10 +13,10 @@ pub fn main(init: std.process.Init) !void {
     var cli = CLIBuilder.init(allocator, init, "example-cli", "1.0.0", "A simple example CLI using CLIBuilder.");
     defer cli.deinit();
 
-    cli.setGlobalOptions();
+    try cli.setGlobalOptions();
 
     // Add a global option
-    cli.option(.{
+    try cli.option(.{
         .alias = "v",
         .name = "verbose",
         .type = .bool,
@@ -24,7 +24,7 @@ pub fn main(init: std.process.Init) !void {
     });
 
     // Add command: greet
-    cli.addCommand(.{
+    try cli.addCommand(.{
         .name = "greet",
         .description = "Greet someone",
         .action = greet,
@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
     });
 
     // Add command: calc
-    cli.addCommand(.{
+    try cli.addCommand(.{
         .name = "calc",
         .description = "Calculate sum of two numbers",
         .action = calc,
@@ -62,7 +62,7 @@ pub fn main(init: std.process.Init) !void {
         }),
     });
 
-    cli.addCommand(.{
+    try cli.addCommand(.{
         .name = "install",
         .description = "Install a package from the registry",
         .action = install,
@@ -74,7 +74,7 @@ pub fn main(init: std.process.Init) !void {
         }}),
     });
 
-    try cli.parse(args, null);
+    try cli.parse(args);
 }
 
 fn greet(ctx: CommandContext) !void {
