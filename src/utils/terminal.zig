@@ -18,25 +18,69 @@ pub fn print(io: std.Io, comptime fmt: []const u8, args: anytype) void {
     };
 }
 
-/// Prints colored text to the terminal
-/// - `styles`: Array of color styles to apply
-/// - `fmt`: Format string
-/// - `args`: Arguments for the format string
-///
-/// ### Example
-/// ```zig
-/// printColored(&[_]Color.Style{.red, .bold}, "Hello, {s}!", .{"World"});
-/// ```
+pub fn eprint(io: std.Io, comptime fmt: []const u8, args: anytype) void {
+    var buffer: [1024]u8 = undefined;
+
+    var stderr = std.Io.File.stderr();
+    var writer = stderr.writer(io, &buffer);
+    var writer_interface = &writer.interface;
+
+    writer_interface.print(fmt, args) catch |err| {
+        std.log.err("Failed to write to stderr: {s}\n", .{@errorName(err)});
+    };
+
+    defer writer_interface.flush() catch |err| {
+        std.log.err("Failed to flush: {s}\n", .{@errorName(err)});
+    };
+}
+
+pub fn writerPrint(writer: *std.Io.Writer, comptime fmt: []const u8, args: anytype) void {
+    writer.print(fmt, args) catch |err| {
+        std.log.err("Failed to write: {s}\n", .{@errorName(err)});
+    };
+
+    defer writer.flush() catch |err| {
+        std.log.err("Failed to flush: {s}\n", .{@errorName(err)});
+    };
+}
+
+/// Prints colored text to stdout with zero heap allocations.
 pub fn printColored(io: std.Io, styles: []const Color.Style, comptime fmt: []const u8, args: anytype) void {
-    const allocator = std.heap.page_allocator;
+    var buffer: [1024]u8 = undefined;
+    var stdout = std.Io.File.stdout();
+    var writer = stdout.writer(io, &buffer);
+    var writer_interface = &writer.interface;
 
-    const text = std.fmt.allocPrint(allocator, fmt, args) catch return;
-    defer allocator.free(text);
+    Color.writeColored(writer_interface, styles, fmt, args) catch |err| {
+        std.log.err("Failed to write colored text to stdout: {s}\n", .{@errorName(err)});
+    };
 
-    var r = Color.colored(allocator, text, styles) catch return;
-    defer r.instance.deinit();
+    defer writer_interface.flush() catch |err| {
+        std.log.err("Failed to flush: {s}\n", .{@errorName(err)});
+    };
+}
 
-    print(io, "{s}", .{r.result});
+/// Prints colored text to stderr with zero heap allocations.
+pub fn eprintColored(io: std.Io, styles: []const Color.Style, comptime fmt: []const u8, args: anytype) void {
+    var buffer: [1024]u8 = undefined;
+    var stderr = std.Io.File.stderr();
+    var writer = stderr.writer(io, &buffer);
+    var writer_interface = &writer.interface;
+
+    Color.writeColored(writer_interface, styles, fmt, args) catch |err| {
+        std.log.err("Failed to write colored text to stderr: {s}\n", .{@errorName(err)});
+    };
+
+    defer writer_interface.flush() catch |err| {
+        std.log.err("Failed to flush: {s}\n", .{@errorName(err)});
+    };
+}
+
+/// Writes colored text into an existing `std.Io.Writer` without flushing.
+pub fn writeColored(writer: *std.Io.Writer, styles: []const Color.Style, comptime fmt: []const u8, args: anytype) void {
+    Color.writeColored(writer, styles, fmt, args) catch |err| {
+        std.log.err("Failed to write colored text: {s}\n", .{@errorName(err)});
+    };
 }
 
 pub fn clearConsole(io: std.Io) void {
@@ -81,113 +125,95 @@ pub fn setWinConsole() void {
 /// Caller owns the returned memory
 pub fn readInput(allocator: std.mem.Allocator, io: std.Io, prompt: ?[]const u8) ![]const u8 {
     if (prompt) |p| {
-        std.debug.print("{s}", .{p});
+        print(io, "{s}", .{p});
     }
 
-    const slice = try readLine(allocator, io, 100, false);
-    defer allocator.free(slice);
-
-    return allocator.dupe(u8, std.mem.trim(u8, slice, "\n\r"));
+    return try readLine(allocator, io, 4096, false);
 }
 
 /// Reads a numeric input from the terminal, optionally displaying a prompt message.
-///
-/// - `prompt`: An optional prompt message to display before reading input.
-///
-/// Returns the input as an unsigned 8-bit integer (`u8`)
 pub fn readInputNum(allocator: Allocator, io: std.Io, prompt: ?[]const u8) !u8 {
     if (prompt) |p| {
-        std.debug.print("{s}", .{p});
+        print(io, "{s}", .{p});
     }
 
-    const slice = try readLine(allocator, io, 10, false);
+    const slice = try readLine(allocator, io, 256, false);
     defer allocator.free(slice);
 
     return try std.fmt.parseInt(u8, slice, 10);
 }
 
 /// Presents a selection menu to the user with the given options and message.
-///
-/// - `options`: A slice of string slices representing the selectable options.
-/// - `message`: A message to display to the user before showing the options.
-///
-/// Returns the index of the selected option on success.
-/// Returns an error if the selection process fails.
 pub fn select(allocator: Allocator, io: std.Io, options: []const []const u8, message: []const u8) !usize {
-    std.debug.print("{s}\n", .{message});
+    print(io, "{s}\n", .{message});
 
     for (options, 0..) |option, i| {
-        std.debug.print("{d}. {s}\n", .{ i + 1, option });
+        print(io, "{d}. {s}\n", .{ i + 1, option });
     }
 
     while (true) {
-        std.debug.print("> ", .{});
+        print(io, "> ", .{});
 
-        const slice = try readLine(allocator, io, 10, false);
+        const slice = try readLine(allocator, io, 256, false);
         defer allocator.free(slice);
 
         const index = std.fmt.parseInt(usize, slice, 10) catch {
-            std.debug.print("Invalid index. Please enter a number.\n", .{});
+            eprint(io, "Invalid index. Please enter a number.\n", .{});
             continue;
         };
 
         if (index > 0 and index <= options.len) {
             return index - 1;
         } else {
-            std.debug.print("Invalid option. Please try again.\n", .{});
+            eprint(io, "Invalid option. Please try again.\n", .{});
         }
     }
 }
 
 /// Prompts the user with the given `message` and waits for a confirmation input.
 /// Returns `true` if the user confirms, `false` otherwise.
-/// May return an error if input/output operations fail.
 pub fn confirm(allocator: Allocator, io: std.Io, message: []const u8) !bool {
-    std.debug.print("{s} (y/n): ", .{message});
+    while (true) {
+        print(io, "{s} (y/n): ", .{message});
 
-    const slice = try readLine(allocator, io, 10, true);
-    defer allocator.free(slice);
+        const slice = try readLine(allocator, io, 256, true);
+        defer allocator.free(slice);
 
-    if (std.mem.eql(u8, slice, "y")) {
-        return true;
-    } else if (std.mem.eql(u8, slice, "n")) {
-        return false;
-    } else {
-        std.debug.print("Invalid input. Please enter y or n.\n", .{});
-        return try confirm(allocator, io, message);
+        if (std.mem.eql(u8, slice, "y") or std.mem.eql(u8, slice, "yes")) {
+            return true;
+        } else if (std.mem.eql(u8, slice, "n") or std.mem.eql(u8, slice, "no")) {
+            return false;
+        } else {
+            eprint(io, "Invalid input. Please enter y or n.\n", .{});
+        }
     }
 }
 
-/// Reads input from stdin, filtering out non-alphanumeric characters and spaces.
-///
-/// - `allocator`: The allocator to use for memory allocation.
-/// - `max_size`: The maximum size of input to read.
-///
-/// Caller owns the returned memory
+/// Reads a line of input from stdin, trimming trailing CR/LF characters.
+/// Caller owns the returned memory.
 pub fn readLine(allocator: std.mem.Allocator, io: std.Io, comptime max_size: usize, to_lower: bool) ![]const u8 {
     var stdin_buffer: [max_size]u8 = undefined;
     var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buffer);
     const stdin = &stdin_reader.interface;
 
-    const line = try stdin.takeDelimiterExclusive('\n');
+    const raw_line = try stdin.takeDelimiterExclusive('\n');
+    const trimmed = std.mem.trimEnd(u8, raw_line, "\r\n");
 
-    var filtered_list: std.ArrayList(u8) = .empty;
-
-    for (line) |char| {
-        switch (char) {
-            '@', '-', ' ', '0'...'9', 'A'...'Z', 'a'...'z', '_', '/', '\\', '#', '$', '.', '^', '%', '!', '*', '+', ',', ';', '~', '`', '=', '(', ')', '?', '>', '<', '[', ']' => {
-                const c = if (to_lower) std.ascii.toLower(char) else char;
-                try filtered_list.append(allocator, c);
-            },
-            else => {},
+    const out = try allocator.alloc(u8, trimmed.len);
+    if (to_lower) {
+        for (trimmed, 0..) |c, i| {
+            out[i] = std.ascii.toLower(c);
         }
+    } else {
+        @memcpy(out, trimmed);
     }
 
-    return try filtered_list.toOwnedSlice(allocator);
+    return out;
 }
 
 pub fn stripAnsi(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
     var i: usize = 0;
 
     while (i < input.len) {
@@ -201,4 +227,24 @@ pub fn stripAnsi(allocator: std.mem.Allocator, input: []const u8) ![]u8 {
         }
     }
     return out.toOwnedSlice(allocator);
+}
+
+test "terminal - stripAnsi handles styled, plain, empty, and incomplete sequences" {
+    const allocator = std.testing.allocator;
+
+    const styled = try stripAnsi(allocator, "\x1b[31;1mError:\x1b[0m something \x1b[32mfailed\x1b[0m");
+    defer allocator.free(styled);
+    try std.testing.expectEqualStrings("Error: something failed", styled);
+
+    const plain = try stripAnsi(allocator, "No ANSI here");
+    defer allocator.free(plain);
+    try std.testing.expectEqualStrings("No ANSI here", plain);
+
+    const empty = try stripAnsi(allocator, "");
+    defer allocator.free(empty);
+    try std.testing.expectEqualStrings("", empty);
+
+    const incomplete = try stripAnsi(allocator, "prefix\x1b[31");
+    defer allocator.free(incomplete);
+    try std.testing.expectEqualStrings("prefix", incomplete);
 }

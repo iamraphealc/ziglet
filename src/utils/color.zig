@@ -269,10 +269,11 @@ pub fn ansiCode(self: *Self) ![]const u8 {
 /// Caller must call deinit on the returned Colored instance
 pub fn colored(allocator: std.mem.Allocator, text: []const u8, styles: []const Style) !Colored {
     var color = Self.init(allocator);
+    errdefer color.deinit();
 
     // Apply all styles
     for (styles) |style| {
-        _ = style.getStyle()(&color);
+        _ = style.applyTo(&color);
     }
 
     const painted = try color.paint(text);
@@ -301,10 +302,11 @@ pub fn colored(allocator: std.mem.Allocator, text: []const u8, styles: []const S
 /// Caller must call deinit on the returned Colored instance
 pub fn coloredWithArgs(allocator: std.mem.Allocator, comptime text: []const u8, styles: []const Style, args: anytype) !Colored {
     var color = Self.init(allocator);
+    errdefer color.deinit();
 
     // Apply all styles
     for (styles) |style| {
-        _ = style.getStyle()(&color);
+        _ = style.applyTo(&color);
     }
 
     const formatted = try std.fmt.allocPrint(allocator, text, args);
@@ -333,6 +335,7 @@ pub const Colored = struct {
 
 /// Enum representing different ANSI color and style codes
 pub const Style = enum {
+    black,
     cyan,
     bold,
     red,
@@ -353,6 +356,7 @@ pub const Style = enum {
     italic,
     dim,
     blink,
+    rapid_blink,
     reverse,
     hidden,
     strikethrough,
@@ -375,234 +379,112 @@ pub const Style = enum {
     bg_cyan_bright,
     bg_white_bright,
 
-    /// Returns a function that applies the style to a Color instance
-    pub fn getStyle(self: Style) *const fn (*Self) *Self {
+    /// Returns the ANSI SGR code string for this style.
+    pub fn code(self: Style) []const u8 {
         return switch (self) {
-            .cyan => struct {
-                fn apply(c: *Self) *Self {
-                    return c.cyan();
-                }
-            }.apply,
-            .bold => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bold();
-                }
-            }.apply,
-            .red => struct {
-                fn apply(c: *Self) *Self {
-                    return c.red();
-                }
-            }.apply,
-            .green => struct {
-                fn apply(c: *Self) *Self {
-                    return c.green();
-                }
-            }.apply,
-            .yellow => struct {
-                fn apply(c: *Self) *Self {
-                    return c.yellow();
-                }
-            }.apply,
-            .blue => struct {
-                fn apply(c: *Self) *Self {
-                    return c.blue();
-                }
-            }.apply,
-            .magenta => struct {
-                fn apply(c: *Self) *Self {
-                    return c.magenta();
-                }
-            }.apply,
-            .white => struct {
-                fn apply(c: *Self) *Self {
-                    return c.white();
-                }
-            }.apply,
-            .gray => struct {
-                fn apply(c: *Self) *Self {
-                    return c.gray();
-                }
-            }.apply,
-            .red_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.redBright();
-                }
-            }.apply,
-            .green_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.greenBright();
-                }
-            }.apply,
-            .yellow_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.yellowBright();
-                }
-            }.apply,
-            .blue_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.blueBright();
-                }
-            }.apply,
-            .magenta_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.magentaBright();
-                }
-            }.apply,
-            .cyan_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.cyanBright();
-                }
-            }.apply,
-            .white_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.whiteBright();
-                }
-            }.apply,
-            .underline => struct {
-                fn apply(c: *Self) *Self {
-                    return c.underline();
-                }
-            }.apply,
-            .italic => struct {
-                fn apply(c: *Self) *Self {
-                    return c.italic();
-                }
-            }.apply,
-            .dim => struct {
-                fn apply(c: *Self) *Self {
-                    return c.dim();
-                }
-            }.apply,
-            .blink => struct {
-                fn apply(c: *Self) *Self {
-                    return c.blink();
-                }
-            }.apply,
-            .reverse => struct {
-                fn apply(c: *Self) *Self {
-                    return c.reverse();
-                }
-            }.apply,
-            .hidden => struct {
-                fn apply(c: *Self) *Self {
-                    return c.hidden();
-                }
-            }.apply,
-            .strikethrough => struct {
-                fn apply(c: *Self) *Self {
-                    return c.strikethrough();
-                }
-            }.apply,
-             .reset => struct {
-                fn apply(c: *Self) *Self {
-                    return c.reset();
-                }
-            }.apply,
-            .bg_black => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgBlack();
-                }
-            }.apply,
-            .bg_red => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgRed();
-                }
-            }.apply,
-            .bg_green => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgGreen();
-                }
-            }.apply,
-            .bg_yellow => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgYellow();
-                }
-            }.apply,
-            .bg_blue => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgBlue();
-                }
-            }.apply,
-            .bg_magenta => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgMagenta();
-                }
-            }.apply,
-            .bg_cyan => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgCyan();
-                }
-            }.apply,
-            .bg_white => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgWhite();
-                }
-            }.apply,
-            .bg_gray => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgGray();
-                }
-            }.apply,
-            .bg_red_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgRedBright();
-                }
-            }.apply,
-            .bg_green_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgGreenBright();
-                }
-            }.apply,
-            .bg_yellow_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgYellowBright();
-                }
-            }.apply,
-            .bg_blue_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgBlueBright();
-                }
-            }.apply,
-            .bg_magenta_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgMagentaBright();
-                }
-            }.apply,
-            .bg_cyan_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgCyanBright();
-                }
-            }.apply,
-            .bg_white_bright => struct {
-                fn apply(c: *Self) *Self {
-                    return c.bgWhiteBright();
-                }
-            }.apply,
+            .reset => "0",
+            .bold => "1",
+            .dim => "2",
+            .italic => "3",
+            .underline => "4",
+            .blink => "5",
+            .rapid_blink => "6",
+            .reverse => "7",
+            .hidden => "8",
+            .strikethrough => "9",
+            .black => "30",
+            .red => "31",
+            .green => "32",
+            .yellow => "33",
+            .blue => "34",
+            .magenta => "35",
+            .cyan => "36",
+            .white => "37",
+            .gray => "90",
+            .red_bright => "91",
+            .green_bright => "92",
+            .yellow_bright => "93",
+            .blue_bright => "94",
+            .magenta_bright => "95",
+            .cyan_bright => "96",
+            .white_bright => "97",
+            .bg_black => "40",
+            .bg_red => "41",
+            .bg_green => "42",
+            .bg_yellow => "43",
+            .bg_blue => "44",
+            .bg_magenta => "45",
+            .bg_cyan => "46",
+            .bg_white => "47",
+            .bg_gray => "100",
+            .bg_red_bright => "101",
+            .bg_green_bright => "102",
+            .bg_yellow_bright => "103",
+            .bg_blue_bright => "104",
+            .bg_magenta_bright => "105",
+            .bg_cyan_bright => "106",
+            .bg_white_bright => "107",
         };
+    }
+
+    /// Applies this style to a Color instance.
+    pub fn applyTo(self: Style, c: *Self) *Self {
+        if (self == .reset) return c.reset();
+        return c.addCode(self.code());
     }
 };
 
+/// Writes styled formatted text directly to a `std.Io.Writer` with zero heap allocations.
+pub fn writeColored(writer: *std.Io.Writer, styles: []const Style, comptime fmt: []const u8, args: anytype) !void {
+    if (styles.len == 0) {
+        try writer.print(fmt, args);
+        return;
+    }
+
+    try writer.writeAll("\x1b[");
+    for (styles, 0..) |style, i| {
+        if (i > 0) try writer.writeByte(';');
+        try writer.writeAll(style.code());
+    }
+    try writer.writeByte('m');
+    try writer.print(fmt, args);
+    try writer.writeAll("\x1b[0m");
+}
+
 /// Helper function to apply multiple styles
-///
-/// * `color` - The Color instance to apply styles to
-/// * `styles` - A slice of Style enum values to apply
-///
-/// ### Usage
-///
-/// ```zig
-/// var color = Color.init(allocator);
-/// defer color.deinit();
-/// _ = applyStyles(&color, &[_]Style{.cyan, .bold, .underline});
-/// const styled_text = try color.paint("Hello World");
-/// ```
-/// ```zig
-/// // Or apply one style
-/// _ = Style.cyan.getStyle()(&color);
-/// const styled_text = try color.paint("Hello World");
-/// ```
 pub fn applyStyles(color: *Self, styles: []const Style) *Self {
     for (styles) |style| {
-        _ = style.getStyle()(color);
+        _ = style.applyTo(color);
     }
     return color;
+}
+
+test "color - writeColored zero-alloc output" {
+    var buf: [256]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buf);
+
+    try writeColored(&writer, &.{ .red, .bold }, "Hello {s}", .{"World"});
+    try std.testing.expectEqualStrings("\x1b[31;1mHello World\x1b[0m", writer.buffered());
+}
+
+test "color - writeColored with empty styles writes plain text" {
+    var buf: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buf);
+
+    try writeColored(&writer, &.{}, "Plain {d}", .{42});
+    try std.testing.expectEqualStrings("Plain 42", writer.buffered());
+}
+
+test "color - builder chaining and colored helpers" {
+    const allocator = std.testing.allocator;
+
+    var c = Self.init(allocator);
+    defer c.deinit();
+
+    const painted = try c.bold().cyan().paint("Zig");
+    try std.testing.expectEqualStrings("\x1b[1;36mZig\x1b[0m", painted);
+
+    var helper = try coloredWithArgs(allocator, "Count: {d}", &.{ .green, .underline }, .{7});
+    defer helper.deinit();
+    try std.testing.expectEqualStrings("\x1b[32;4mCount: 7\x1b[0m", helper.result);
 }

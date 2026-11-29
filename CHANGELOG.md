@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-11-29
+
+### Added
+
+- **Subcommands & Command Aliases**: Added `aliases` and `subcommands` fields to `CLICommand` along with fluent `.alias()` and `.subcommand()` methods on `CommandBuilder`, with automatic option merging along the command chain.
+- **Standard CLI Parsing**: Added support for inline `--opt=value` / `-o=value` syntax, combined short boolean flags (e.g. `-vD`), `--` end-of-options delimiter, negative numeric option values, and `error.UnknownOption` (configurable via `Parser.allow_unknown_options`).
+- **Zero-Allocation Styled Output**: Added `Color.Style.code()`, `Color.writeColored()`, `terminal.eprintColored()`, and `terminal.writeColored()`.
+- **Help & Embedding Enhancements**: Added `CLIBuilder.renderHelp()`, `CLIBuilder.renderCommandHelp()`, `CLIBuilder.out_writer` (for custom output/testing), `CLIBuilder.no_color` mode, and deterministic insertion-order command listing. Command help now displays aliases, subcommands, option choices, and global options.
+- **Stateful `ProgressBar`**: Added reusable `utils.Animation.ProgressBar` (`init`, `update`, `increment`, `render`, `finish`).
+- **Formatting**: Added terabyte (`TB`) support to `utils.format.formatBytes`.
+- **Test Coverage**: Wired up full submodule test discovery via `std.testing.refAllDecls` in `src/root.zig` and `src/utils/root.zig`, expanding the suite to 28 leak-checked tests.
+
+### Changed
+
+- **Performance**: Replaced double-pass CLI parsing with a zero-allocation `preScan()` + single-pass `Parser.parse()`, eliminated per-call `std.heap.page_allocator` allocations in `terminal.printColored`, and switched help output to single-buffer flushing.
+- **Safe `CommandBuilder` Ownership**: Refactored `CommandBuilder` to value-based chaining where `finalize()` transfers ownership of allocated option, alias, and subcommand slices directly to `CLIBuilder` (freed in `CLIBuilder.deinit()`).
+- **Terminal I/O**: Switched `terminal.readInput`, `readInputNum`, `select`, and `confirm` prompts to stdout (with errors on stderr), replaced recursion in `confirm` with a loop, and stopped stripping valid characters in `readLine`.
+- **Error Handling**: `Parser` now returns typed `ParseError` values instead of calling `std.process.exit(1)`.
+
+### Fixed
+
+- Fixed double-free, dangling cache keys, and null-alias panics in `Parser`.
+- Fixed token advancement bugs where long options double-consumed values as positional args, short boolean flags skipped following tokens, adjacent long flags were misparsed, and numeric strings were rejected for `.string` options.
+- Fixed out-of-bounds panic in `CLIBuilder.parse` when invoked with flags only (no command).
+- Fixed dangling stack pointers in `CommandBuilder` fluent chains.
+- Fixed Zig `0.16.0` compatibility in `utils.Spinner` and fixed `CLIUtils.takeNumber` return type (`!f64`).
+- Fixed data race and undefined-behavior stop handling in `Animation.spin` using `std.Io.Mutex`.
+
+### Breaking Changes
+
+- `CLIBuilder.parse(argv)` no longer takes the `builder_commands` second parameter; `CommandBuilder.finalize()` now returns `!void`.
+- `CLIBuilder.setGlobalOptions()`, `addCommand()`, and `option()` now return `!void` instead of swallowing allocation errors.
+- `CLIBuilder.action()` and `setInteractive()` (unused/broken) and stale interface structs in `types.zig` have been removed.
+- `utils.Spinner.init(io, message)` now takes `std.Io` and returns `Spinner` directly.
+- `CLIUtils.takeNumber` now returns `!f64` instead of `![]const u8`.
+- `CommandContext.args` is now `[]const []const u8`.
+
 ### [0.10.0] - 2026-05-05
 
 Fix Windows console encoding and improve error handling

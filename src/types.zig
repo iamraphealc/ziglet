@@ -1,15 +1,6 @@
 const std = @import("std");
 
-pub const CommandBuilder = struct {
-    alias: fn (alias: []const u8) CommandBuilder,
-    option: fn (name: []const u8, description: []const u8, config: ?CLIOption) CommandBuilder,
-    action: fn (handler: fn (args: anytype, options: anytype) void) CommandBuilder,
-    command: fn (name: []const u8, description: []const u8) CommandBuilder,
-    showHelp: fn () void,
-    finalize: fn () void,
-};
-
-const OptionType = enum { number, bool, string };
+pub const OptionType = enum { number, bool, string };
 
 pub const Value = union(enum) {
     bool: bool,
@@ -25,7 +16,7 @@ pub const CLIOption = struct {
     type: OptionType,
     required: bool = false,
     default: ?Value = null,
-    choices: ?[][]const u8 = null,
+    choices: ?[]const []const u8 = null,
 };
 
 /// #### Context that is passed to each command action.
@@ -45,7 +36,7 @@ pub const CommandContext = struct {
     /// The version of the CLI application.
     version: []const u8,
     /// The arguments passed to the command from the command line. For example, if the command line was "install pk1 pk2", `args` would be `["pk1", "pk2"]`.
-    args: [][]u8,
+    args: []const []const u8,
     /// The number of arguments passed to the command.
     arg_count: usize,
     /// The options parsed from the command line.
@@ -61,9 +52,10 @@ pub const CommandContext = struct {
 pub const CLICommand = struct {
     name: []const u8,
     description: []const u8,
-    options: ?[]CLIOption = null,
+    aliases: ?[]const []const u8 = null,
+    options: ?[]const CLIOption = null,
+    subcommands: ?[]const CLICommand = null,
     action: *const fn (CommandContext) anyerror!void,
-    // subcommands: ?[]CLICommand,
 };
 
 pub const CLIConfig = struct {
@@ -71,25 +63,17 @@ pub const CLIConfig = struct {
     version: []const u8,
     description: ?[]const u8,
     commands: std.StringHashMap(CLICommand),
-    globalOptions: ?[]CLIOption,
+    globalOptions: ?[]const CLIOption,
 };
 
 pub const ParsedArgs = struct {
-    command: [][]u8,
-    args: [][]u8,
+    command: []const []const u8,
+    args: []const []const u8,
     options: std.StringHashMap(Value),
-};
 
-pub const CLIBuilderOptions = struct {
-    interactive: ?bool,
-};
-
-pub const CLIBuilder = struct {
-    command: fn (name: []const u8, description: []const u8) CommandBuilder,
-    option: fn (name: []const u8, description: []const u8, config: ?CLIOption) CLIBuilder,
-    action: fn (handler: fn (args: anytype, options: anytype) void) CLIBuilder,
-    parse: fn (argv: []const [:0]const u8) void,
-    showHelp: fn () void,
-    addCommand: fn (command: CLICommand) void,
-    setInteractive: fn (interactive: bool) CLIBuilder,
+    pub fn deinit(self: *ParsedArgs, allocator: std.mem.Allocator) void {
+        allocator.free(self.command);
+        allocator.free(self.args);
+        self.options.deinit();
+    }
 };
